@@ -1,0 +1,73 @@
+chmod 600 ~/.ssh/oci-lab.key
+ssh -i ~/.ssh/oci-lab.key opc@<DEVOPS-CONTROL-PUBLIC-IP>
+
+  
+#!/bin/bash
+set -e
+
+# 1. Configure 2 GB swap file to prevent out-of-memory spikes
+if [ ! -f /swapfile ]; then
+  sudo fallocate -l 2G /swapfile
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile
+  sudo swapon /swapfile
+  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+fi
+
+# 2. Open port 8080 in Oracle Linux firewall
+sudo firewall-cmd --permanent --add-port=8080/tcp
+sudo firewall-cmd --reload
+#Also make sure TCP port 8080 is added as an Ingress Rule in your VCN's Default Security List in the OCI Console).
+
+
+# 3. Install Ansible, Git, Python tools, and Java 21 (required for Jenkins 2.580+)
+sudo dnf update -y
+sudo dnf install -y ansible-core git python3-pip fontconfig wget java-21-openjdk
+
+# 4. Create jenkins service user and download latest Jenkins LTS WAR
+sudo id -u jenkins &>/dev/null || sudo useradd -r -m -d /var/lib/jenkins -s /bin/bash jenkins
+sudo mkdir -p /var/lib/jenkins
+
+HOST="get.jenkins"
+TLD="io"
+PATH_URL="war-stable/latest/jenkins.war"
+sudo wget -O /var/lib/jenkins/jenkins.war "https://${HOST}.${TLD}/${PATH_URL}"
+sudo chown -R jenkins:jenkins /var/lib/jenkins
+
+# 5. Configure systemd service pointing directly to Java 21
+JAVA21_BIN=$(ls /usr/lib/jvm/java-21-openjdk-*/bin/java | head -n 1)
+
+sudo tee /etc/systemd/system/jenkins.service << EOF
+[Unit]
+Description=Jenkins Automation Server
+After=network.target
+
+[Service]
+Type=simple
+User=jenkins
+Group=jenkins
+Environment="JENKINS_HOME=/var/lib/jenkins"
+ExecStart=${JAVA21_BIN} -Xmx2g -jar /var/lib/jenkins/jenkins.war --httpPort=8080
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# 6. Enable, start Jenkins, and display initial admin password
+sudo systemctl daemon-reload
+sudo systemctl enable --now jenkins
+
+echo "Waiting 20 seconds for Jenkins to initialize..."
+sleep 20
+echo "=== JENKINS INITIAL ADMIN PASSWORD ==="
+sudo cat /var/lib/jenkins/secrets/initialAdminPassword
+
+
+
+# Copy private key from local to devops control Vm - 
+  scp -i /<PATH>/ssh-key-2026-12-27.key /<PATH>/ssh-key-2026-12-27.key opc@<DEVOPS-CONTROL-PUBLIC-IP>:~/.ssh/id_rsa
+
+
+
+  
