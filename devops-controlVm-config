@@ -65,7 +65,7 @@ sudo cat /var/lib/jenkins/secrets/initialAdminPassword
 
 
 
-# Copy private key from local to devops control Vm - 
+# 7. Copy private key from local to devops control Vm 
   scp -i /<PATH>/ssh-key-2026-12-27.key /<PATH>/ssh-key-2026-12-27.key opc@<DEVOPS-CONTROL-PUBLIC-IP>:~/.ssh/id_rsa
 
 
